@@ -1,0 +1,151 @@
+image: python:3.12-slim
+
+variables:
+  POETRY_VERSION: "1.8.3"
+  PIP_NO_CACHE_DIR: "1"
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+  PYTHONUNBUFFERED: "1"
+
+stages:
+  - setup
+  - lint
+  - typecheck
+  - test
+  - dockerlint
+  - image_e2e
+  - push_image
+
+# Run on MRs, dev, and main
+.default_rules: &default_rules
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == "dev"'
+    - if: '$CI_COMMIT_BRANCH == "main"'
+
+# ---------- Build the venv once and share it ----------
+setup:
+  stage: setup
+  script:
+    - python --version
+    - pip install --upgrade pip "poetry==$POETRY_VERSION"
+    - poetry config virtualenvs.in-project true     # create .venv inside repo
+    - poetry install --no-interaction --with dev    # installs ruff/black/mypy/pytest into .venv
+  artifacts:
+    paths: [.venv]
+    expire_in: 1 week
+  cache:
+    key:
+      files: [poetry.lock, pyproject.toml]          # refresh cache when deps change
+    paths:
+      - .venv
+      - .cache/pip
+    policy: pull-push
+  <<: *default_rules
+
+# Helper to reuse the venv without reinstalling
+.use_venv: &use_venv
+  needs: ["setup"]
+  before_script:
+    - export PATH="$CI_PROJECT_DIR/.venv/bin:$PATH"
+    - python --version
+    - pip --version
+
+# ---------- Lint ----------
+lint:
+  stage: lint
+  <<: *use_venv
+  script:
+    - ruff check .
+    - black --check .
+  <<: *default_rules
+
+# ---------- Typecheck ----------
+typecheck:
+  stage: typecheck
+  <<: *use_venv
+  script:
+    - mypy src
+  <<: *default_rules
+
+# ---------- Tests ----------
+test:
+  stage: test
+  <<: *use_venv
+  script:
+    - pytest -q --cov=src --cov-report=xml --junitxml=pytest-report.xml
+  artifacts:
+    when: always
+    reports:
+      junit: pytest-report.xml
+      coverage_report:
+        coverage_format: cobertura
+        path: coverage.xml
+    paths: [pytest-report.xml, coverage.xml]
+  coverage: '/^TOTAL.*?(\d+\.\d+)%$/'
+  <<: *default_rules
+
+# ---------- Dockerfile lint ----------
+dockerlint:
+  stage: dockerlint
+  image: hadolint/hadolint:latest-debian
+  before_script: []                                # override; no Python needed
+  script:
+    - hadolint docker/Dockerfile
+  rules:
+    - exists: ["docker/Dockerfile"]
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == "dev"'
+    - if: '$CI_COMMIT_BRANCH == "main"'
+
+
+# this is meant for testing the docker image in a CI/CD way. We do not have appropriate runners for this it seems. need to double check
+# commenting out for now
+# # ---------- Build & run the container (MRs/dev/main) ----------
+# image_e2e:
+#   stage: image_e2e
+#   image: docker:24
+#   services:
+#     - name: docker:24-dind
+#       command: ["--tls=false"]
+#   variables:
+#     DOCKER_HOST: tcp://docker:2375
+#     DOCKER_TLS_CERTDIR: ""
+#     IMAGE_LOCAL: $CI_REGISTRY_IMAGE:${CI_COMMIT_SHORT_SHA}
+#     HEALTH_URL: http://localhost:8000/health
+#   script:
+#     - docker version
+#     - docker build -f docker/Dockerfile -t "$IMAGE_LOCAL" .
+#     - docker run -d --rm -p 8000:8000 --name app_under_test "$IMAGE_LOCAL"
+#     - apk add --no-cache curl
+#     - |
+#       for i in $(seq 1 30); do
+#         if curl -fsS "$HEALTH_URL" | grep -q '"status":"ok"'; then echo "Service is healthy ✅"; break; fi
+#         echo "Waiting for service... ($i/30)"; sleep 1
+#       done
+#     - |
+#       if ! curl -fsS "$HEALTH_URL" | grep -q '"status":"ok"'; then
+#         echo "Healthcheck failed ❌"; docker logs app_under_test || true; exit 1; fi
+#     - docker stop app_under_test
+#   artifacts:
+#     when: always
+#     paths: [score_output.json]
+#   <<: *default_rules
+#   rules:
+#     - changes: ["docker/**", "src/**", "pyproject.toml", "poetry.lock"]
+#     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+#     - if: '$CI_COMMIT_BRANCH == "dev"'
+#     - if: '$CI_COMMIT_BRANCH == "main"'
+
+# ---------- Push image with Kaniko (main only) ----------
+push_image:
+  stage: push_image
+  image: gcr.io/kaniko-project/executor:latest
+  variables:
+    DOCKERFILE: docker/Dockerfile
+    IMAGE_TAG: $CI_REGISTRY_IMAGE:prod-$CI_COMMIT_SHORT_SHA
+  script:
+    - echo "{\"auths\":{\"$CI_REGISTRY\":{\"username\":\"$CI_REGISTRY_USER\",\"password\":\"$CI_REGISTRY_PASSWORD\"}}}" > /kaniko/.docker/config.json
+    - /kaniko/executor --dockerfile $DOCKERFILE --context $CI_PROJECT_DIR --destination $IMAGE_TAG
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+      exists: ["docker/Dockerfile"]

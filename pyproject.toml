@@ -1,0 +1,27 @@
+[tool.poetry]
+name = "applicationname"
+version = "0.1.0"
+description = "description goes here"
+authors = ["AUTHOR  <AUTOHR@email.com>"] #update
+readme = "README.md"
+packages = [{include = "src"}]
+package-mode = true
+
+[tool.poetry.dependencies]
+python = "^3.12"
+fastapi = "^0.118.0"
+pydantic = "^2.11.9"
+
+
+[tool.poetry.group.dev.dependencies]
+ruff = "^0.13.2"
+black = "^25.9.0"
+pytest = "^8.4.2"
+mypy = "^1.18.2"
+pytest-cov = "^7.0.0"
+pre-commit = "^4.3.0"
+
+[build-system]
+requires = ["poetry-core"]
+build-backend = "poetry.core.masonry.api"
+

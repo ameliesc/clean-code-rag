@@ -1,0 +1,124 @@
+image: python:3.12-slim
+
+variables:
+  POETRY_VERSION: "1.8.3"
+  POETRY_VIRTUALENVS_CREATE: "false"
+  PIP_NO_CACHE_DIR: "1"
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+  PYTHONUNBUFFERED: "1"
+
+cache:
+  paths:
+    - .cache/pip
+    - .pytest_cache/
+    - .ruff_cache/
+
+stages:
+  - lint
+  - typecheck
+  - test
+  - dockerlint
+  - image_e2e
+  - push_image
+
+# Reusable rules: run on MRs, dev, and main
+.default_rules: &default_rules
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == "dev"'
+    - if: '$CI_COMMIT_BRANCH == "main"'
+
+before_script:
+  - python --version
+  - pip install --upgrade pip
+  - pip install "poetry==$POETRY_VERSION"
+  - poetry install --no-interaction --with dev
+
+lint:
+  stage: lint
+  script:
+    - poetry run ruff .
+    - poetry run black --check .
+  <<: *default_rules
+
+typecheck:
+  stage: typecheck
+  script:
+    - poetry run mypy src
+  <<: *default_rules
+
+test:
+  stage: test
+  script:
+    - poetry run pytest -q --cov=src --cov-report=xml
+  artifacts:
+    when: always
+    reports:
+      junit: pytest-report.xml
+      coverage_report:
+        coverage_format: cobertura
+        path: coverage.xml
+    paths:
+      - pytest-report.xml
+      - coverage.xml
+  coverage: '/^TOTAL.*?(\d+\.\d+)%$/'
+  <<: *default_rules
+
+dockerlint:
+  stage: dockerlint
+  image: hadolint/hadolint:latest
+  script:
+    - hadolint docker/Dockerfile
+  allow_failure: true   # tighten later if you like
+  <<: *default_rules
+
+# ---------- Build & run the container (MRs/dev/main) ----------
+image_e2e:
+  stage: image_e2e
+  image: docker:24
+  services:
+    - name: docker:24-dind
+      command: ["--tls=false"]
+  variables:
+    DOCKER_HOST: tcp://docker:2375
+    DOCKER_TLS_CERTDIR: ""
+    # tag differently on dev vs main (cosmetic but helpful)
+    IMAGE_LOCAL: $CI_REGISTRY_IMAGE:${CI_COMMIT_SHORT_SHA}
+    HEALTH_URL: http://localhost:8000/health
+  script:
+    - docker version
+    - docker build -f docker/Dockerfile -t "$IMAGE_LOCAL" .
+    - docker run -d --rm -p 8000:8000 --name app_under_test "$IMAGE_LOCAL"
+    - apk add --no-cache curl
+    - >
+      for i in $(seq 1 30); do
+        if curl -fsS "$HEALTH_URL" | grep -q '"status":"ok"'; then
+          echo "Service is healthy ✅"; break; fi;
+        echo "Waiting for service... ($i/30)"; sleep 1;
+      done
+    - >
+      if ! curl -fsS "$HEALTH_URL" | grep -q '"status":"ok"'; then
+        echo "Healthcheck failed ❌";
+        docker logs app_under_test || true;
+        exit 1;
+      fi
+    - docker stop app_under_test
+  artifacts:
+    when: always
+    paths: [score_output.json]
+  <<: *default_rules
+
+# ---------- Push image with Kaniko (main only) ----------
+push_image:
+  stage: push_image
+  image: gcr.io/kaniko-project/executor:latest
+  variables:
+    DOCKERFILE: docker/Dockerfile
+    IMAGE_TAG: $CI_REGISTRY_IMAGE:prod-$CI_COMMIT_SHORT_SHA
+  script:
+    - echo "{\"auths\":{\"$CI_REGISTRY\":{\"username\":\"$CI_REGISTRY_USER\",\"password\":\"$CI_REGISTRY_PASSWORD\"}}}" > /kaniko/.docker/config.json
+    - /kaniko/executor --dockerfile $DOCKERFILE --context $CI_PROJECT_DIR --destination $IMAGE_TAG
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+      exists:
+        - docker/Dockerfile
