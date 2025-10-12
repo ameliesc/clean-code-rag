@@ -17,3 +17,4 @@ def test_load_pdf():
 def test_load_md():
     document_path = gather_files(data_path / Path("python"), ".md")[0]
     documents = load_document(document_path, ".md")
+    assert len(documents) != 0
