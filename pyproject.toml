@@ -1,5 +1,5 @@
 [tool.poetry]
-name = "applicationname"
+name = "clean-code-rag"
 version = "0.1.0"
 description = "description goes here"
 authors = ["AUTHOR  <AUTOHR@email.com>"] #update
@@ -11,6 +11,11 @@ package-mode = true
 python = "^3.12"
 fastapi = "^0.118.0"
 pydantic = "^2.11.9"
+langchain = "^0.3.27"
+langchain-community = "^0.3.31"
+pypdf = "^6.1.1"
+unstructured = {extras = ["md"], version = "^0.18.15"}
+nltk = "^3.9.2"
 
 
 [tool.poetry.group.dev.dependencies]
