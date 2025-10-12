@@ -78,8 +78,6 @@ jobs:
         run: . .venv/bin/activate && black --check .
 
       - name: Mypy (typecheck)
-        env:
-          PYTHONPATH: ${{ github.workspace }}
         run: . .venv/bin/activate && mypy src
 
       - name: Hadolint (Dockerfile)
@@ -90,8 +88,6 @@ jobs:
           failure-threshold: error
 
       - name: Pytest with coverage
-        env:
-          PYTHONPATH: ${{ github.workspace }}
         run: . .venv/bin/activate && pytest -q --cov=src --cov-report=xml --junitxml=pytest-report.xml
 
       - name: Upload test reports (junit + coverage)
