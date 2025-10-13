@@ -16,12 +16,14 @@ langchain-community = "^0.3.31"
 pypdf = "^6.1.1"
 unstructured = {extras = ["md"], version = "^0.18.15"}
 nltk = "^3.9.2"
+langchain-chroma = "^0.2.6"
 langchain-qdrant = "^0.2.1"
 qdrant-client = "^1.15.1"
 langchain-ollama = "^0.3.10"
 langchain-openai = "^0.3.35"
 langchain-google-genai = "^2.1.12"
 langchain-huggingface = "^0.3.1"
+
 
 
 [tool.poetry.group.dev.dependencies]
