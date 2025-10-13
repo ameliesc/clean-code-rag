@@ -36,7 +36,11 @@ poetry run pytest .
 Don't forget to update `pyproject.toml` with your project specific information
 Now your repo is ready to be pushed to your own python repository.
 
+And don't forget to install `pre-commit` in your local repo:
 
+```
+pre-commit install
+```
 
 ## Bugs
 Please report any bugs using `Issues`. You are welcome to contribute to this repo. 
