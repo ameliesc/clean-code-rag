@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-from utils import get_project_root
+from app.utils import get_project_root
 
-from documentloader import load_document
-from filesystems import gather_files
+from app.documentloader import load_document
+from app.filesystems import gather_files
 from pathlib import Path
 
 project_root = get_project_root()

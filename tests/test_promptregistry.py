@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 
 #!/usr/bin/env python3
-from utils import get_project_root
-from prompt import PromptRegistry
+from app.utils import get_project_root
+from app.promptregistry import PromptRegistry
 from pathlib import Path
 from mlflow.entities.model_registry import PromptVersion
 import pytest
