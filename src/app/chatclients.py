@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-from src.utils import getAPIpass
+from utils import getAPIpass
 from langchain.chat_models import init_chat_model
 from typing import Literal, Any
 
