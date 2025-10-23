@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "description goes here"
 authors = ["AUTHOR  <AUTOHR@email.com>"] #update
 readme = "README.md"
-packages = [{include = "src"}]
+packages = [{include = "app", from="src" }]
 package-mode = true
 
 [tool.poetry.dependencies]
@@ -23,6 +23,7 @@ langchain-ollama = "^0.3.10"
 langchain-openai = "^0.3.35"
 langchain-google-genai = "^2.1.12"
 langchain-huggingface = "^0.3.1"
+mlflow = "^3.5.1"
 
 
 
@@ -38,7 +39,6 @@ pre-commit = "^4.3.0"
 requires = ["poetry-core"]
 build-backend = "poetry.core.masonry.api"
 
-
 [tool.mypy]
-packages = ["src"]
 mypy_path = "src"
+explicit_package_bases = "True"
