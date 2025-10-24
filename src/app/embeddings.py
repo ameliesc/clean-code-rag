@@ -27,19 +27,17 @@ class Embeddings:
 
     def _openai(self):
         self._getpass("OPENAI")
-        return OpenAIEmbeddings(model="text-embedding-3-large")
+        return OpenAIEmbeddings(model=self.model_name)
 
     def _googlegemini(self):
         self._getpass("GOOGLE")
-        return GoogleGenerativeAIEmbeddings(model="models/gemini-embedding-001")
+        return GoogleGenerativeAIEmbeddings(model=self.model_name)
 
     def _huggingface(self):
-        return HuggingFaceEmbeddings(
-            model_name="sentence-transformers/all-mpnet-base-v2"
-        )
+        return HuggingFaceEmbeddings(model_name=self.model_name)
 
     def _ollama(self):
-        return OllamaEmbeddings(model="llama3")
+        return OllamaEmbeddings(model=self.model_name)
 
     def __call__(self):
         return self.model()
